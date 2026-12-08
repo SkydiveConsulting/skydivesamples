@@ -1,0 +1,20 @@
+# Add before the ccmsetup step in the existing CCM client pipeline.
+# Repeat (or loop via a template) per service connection / subscription, as in your existing setup.
+
+  - task: AzurePowerShell@5
+    displayName: 'Start and tag stopped VMs'
+    inputs:
+      azureSubscription: 'my-service-connection'
+      ScriptType: 'FilePath'
+      ScriptPath: '$(Build.SourcesDirectory)/powershell/batch-vm-run-commands/Start-PatchWindowVMs.ps1'
+      ScriptArguments: >-
+        -ResourceGroupName 'rg-app1','rg-app2'
+        -OsType Windows
+        -ReportPath '$(Build.ArtifactStagingDirectory)/start-vms/start-report-$(System.JobAttempt).json'
+      azurePowerShellVersion: 'LatestVersion'
+      pwsh: true
+
+  # Optional: keep the report for traceability (the stop step does NOT depend on it)
+  - publish: '$(Build.ArtifactStagingDirectory)/start-vms'
+    artifact: 'start-vms-report-$(System.JobAttempt)'
+    condition: always()

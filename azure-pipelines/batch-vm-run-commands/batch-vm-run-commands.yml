@@ -1,0 +1,25 @@
+trigger: none
+
+parameters:
+  - name: resourceGroupName
+    type: string
+    default: 'rg-myvms'
+
+pool:
+  vmImage: 'windows-latest'   # ubuntu-latest also works (pwsh)
+
+steps:
+  - template: start-vms-step.yml
+  - task: AzurePowerShell@5
+    displayName: 'Run Command on all VMs in ${{ parameters.resourceGroupName }}'
+    inputs:
+      azureSubscription: 'my-service-connection'
+      ScriptType: 'FilePath'
+      ScriptPath: '$(Build.SourcesDirectory)/scripts/Invoke-RunCommandOnResourceGroup.ps1'
+      ScriptArguments: >-
+        -ResourceGroupName '${{ parameters.resourceGroupName }}'
+        -ScriptPath '$(Build.SourcesDirectory)/scripts/vm-script.ps1'
+        -PollIntervalSeconds 5
+        -FailOnStdErr
+      azurePowerShellVersion: 'LatestVersion'
+      pwsh: true
