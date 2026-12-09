@@ -1,0 +1,47 @@
+# Separate pipeline: stops VMs started before the service window and removes the tracking tags.
+
+trigger: none
+pr: none
+
+schedules:
+  # Cron is in UTC. Danish time is UTC+1 in winter and UTC+2 in summer, so a fixed
+  # UTC time shifts by one hour locally at the DST change. Pick a time that leaves
+  # enough buffer after the window end in BOTH seasons, or adjust it twice a year.
+  # Example: window ends 06:00 Danish time -> 07:00 UTC = 08:00 (winter) / 09:00 (summer) local.
+  - cron: '0 7 * * 0'          # every Sunday 07:00 UTC (example; align with the window)
+    displayName: 'After service window'
+    branches:
+      include:
+        - main
+    always: true               # run even if there are no code changes
+
+parameters:
+  - name: dryRun
+    displayName: 'Dry run (-WhatIf)'
+    type: boolean
+    default: false             # scheduled runs always use the default
+
+pool:
+  vmImage: 'windows-latest'
+
+variables:
+  whatIfArg: ${{ iif(parameters.dryRun, '-WhatIf', '') }}
+
+steps:
+  # Repeat (or loop via a template) per service connection / subscription, as in the start pipeline.
+  - task: AzurePowerShell@5
+    displayName: 'Stop and untag VMs started before the window'
+    inputs:
+      azureSubscription: 'my-service-connection'
+      ScriptType: 'FilePath'
+      ScriptPath: '$(Build.SourcesDirectory)/scripts/Stop-PatchWindowVMs.ps1'
+      ScriptArguments: >-
+        -ResourceGroupName 'rg-app1','rg-app2'
+        -ReportPath '$(Build.ArtifactStagingDirectory)/stop-vms/stop-report-$(System.JobAttempt).json'
+        $(whatIfArg)
+      azurePowerShellVersion: 'LatestVersion'
+      pwsh: true
+
+  - publish: '$(Build.ArtifactStagingDirectory)/stop-vms'
+    artifact: 'stop-vms-report-$(System.JobAttempt)'
+    condition: succeededOrFailed()
